@@ -1,0 +1,51 @@
+{
+  "name": "homebridge-sunrise-lights",
+  "displayName": "Sunrise Lights",
+  "version": "0.1.0",
+  "description": "A sunrise wake-up fade for Philips Hue lights: start time, duration and weekdays per alarm, with HomeKit switches to arm, skip or start it.",
+  "type": "module",
+  "main": "src/index.js",
+  "files": [
+    "src",
+    "homebridge-ui",
+    "config.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "typecheck": "tsc -p jsconfig.json",
+    "check": "npm run typecheck && npm test"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "homekit",
+    "philips-hue",
+    "hue",
+    "sunrise",
+    "wake-up-light",
+    "alarm"
+  ],
+  "author": "asclepiadae",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/asclepiadae/homebridge-sunrise-lights.git"
+  },
+  "bugs": {
+    "url": "https://github.com/asclepiadae/homebridge-sunrise-lights/issues"
+  },
+  "homepage": "https://github.com/asclepiadae/homebridge-sunrise-lights#readme",
+  "engines": {
+    "node": "^20.18.0 || ^22.10.0 || ^24.0.0",
+    "homebridge": "^1.8.0 || ^2.0.0"
+  },
+  "dependencies": {
+    "@homebridge/plugin-ui-utils": "^2.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "homebridge": "^2.5.1",
+    "typescript": "~5.9"
+  }
+}
