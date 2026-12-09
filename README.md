@@ -1,23 +1,31 @@
 # Sunrise Lights for Homebridge
 
-A wake-up light for Philips Hue bulbs. At the time you choose, the lights come on dark blue at 1%, then fade through dark red, orange and yellow to white at full brightness over the duration you choose. Each alarm repeats on the weekdays you pick, and HomeKit gets switches to arm it, skip the next one, or start a sunrise now.
+A wake-up light for Philips Hue bulbs. At the time you choose, the lights come on deep red at 1%, then rise through salmon-orange and neutral white to daylight at full brightness over the duration you choose. Each alarm repeats on the weekdays you pick, and HomeKit gets switches to arm it, skip the next one, or start a sunrise now.
 
 The plugin talks to the Hue bridge directly over its local API (CLIP v2), so bulbs that are paired to HomeKit through the Hue bridge stay exactly as they are. Nothing goes through the cloud.
 
 ## How it works
 
-| Time (30 min example) | Colour | Brightness |
-| --- | --- | --- |
-| 0% (06:30) | Dark blue | 1% |
-| 25% (06:37:30) | Dark red | 3% |
-| 50% (06:45) | Orange | 12% |
-| 75% (06:52:30) | Yellow | 40% |
-| 100% (07:00) | White, 4000 K by default | 100% by default |
+| Phase | Time (40 min example) | Colour | Brightness |
+| --- | --- | --- | --- |
+| Ignition | 0 to 25% (06:00 to 06:10) | Deep red-brown (RGB 68, 28, 0) | 1% to 25% |
+| Dawn | 25 to 50% (06:10 to 06:20) | Salmon-orange (RGB 160, 85, 68) | to 51% |
+| Rise | 50 to 75% (06:20 to 06:30) | Neutral white, 4239 K | to 75% |
+| Peak | 75 to 100% (06:30 to 06:40) | Daylight, 6500 K by default | to 100% by default |
 
-- Every 10 seconds the plugin sends each light its next point on the curve, with a transition that lasts until the next one, so the bulbs fade smoothly. A 30-minute sunrise on 3 bulbs is about 0.3 commands a second, far below what the bridge allows.
-- Colour moves in a straight line in CIE xy between the points above, the same path a Hue bulb takes during a transition. Brightness rises slowly at first, as a real sunrise does.
-- The last command switches each bulb to colour-temperature mode at the final white, as if you had switched it on in the Home app.
-- White ambiance bulbs can't show blue or red, so they hold their warmest white for the first half and then move to the final white. White-only bulbs follow the brightness. On/off-only lights switch on at the end.
+The curve follows the sunrise automation shared on the Home Assistant forum, [I made an artificial sunrise that uses science to help wake me up in the morning](https://community.home-assistant.io/t/i-made-an-artificial-sunrise-that-uses-science-to-help-wake-me-up-in-the-morning/985287):
+
+- **Red first.** Long-wavelength red and amber light (over 600 nm) barely registers with melanopsin, the receptor in the eye that tracks time of day, so the first phases wake you gently without cutting melatonin short and leaving you groggy.
+- **Daylight last.** The curve ends at blue-enriched 6500 K, which the same receptors (most sensitive around 480 nm) respond to most, to suppress melatonin and set off the cortisol awakening response.
+- **Even steps.** Brightness rises in steady steps alongside colour temperature, so the dawn looks even rather than a sudden glare.
+- **Timing.** The thread starts the lights an hour before the alarm with a 40-minute ramp, so they sit at full daylight for the last 20 minutes. To do the same, set the start time an hour before you get up and the duration to 40 minutes.
+
+How the plugin follows it:
+
+- Every 10 seconds the plugin sends each light its next point on the curve, with a transition that lasts until the next one, so the bulbs fade smoothly. A sunrise on 3 bulbs is about 0.3 commands a second, far below what the bridge allows.
+- Up to the neutral white, colour moves in a straight line in CIE xy, the same path a Hue bulb takes during a transition. From the neutral white on, colour bulbs are in colour-temperature mode (as the thread's automation switches to Kelvin), and the white moves evenly in mirek to the final white, as if you had set it in the Home app.
+- The steps follow each alarm's final white and brightness: with a lower final brightness they are scaled down to match, and with a final white warmer than 4239 K the Rise phase goes to the final white instead, so the light only ever gets brighter and cooler.
+- White ambiance bulbs can't show red or orange, so they hold their warmest white through the first two phases, then follow the whites. White-only bulbs follow the brightness. On/off-only lights switch on at the end.
 
 **Manual changes win.** If someone switches a light off, or changes its brightness or colour during a sunrise (Home app, Hue app, a dimmer switch), the plugin stops controlling that light and carries on with the others. Switching all of them off ends the sunrise. The plugin sees this on the bridge's event stream.
 
@@ -74,11 +82,11 @@ The settings page writes this for you. For reference:
   "alarms": [
     {
       "name": "Bedroom sunrise",
-      "startTime": "06:30",
-      "durationMinutes": 30,
+      "startTime": "06:00",
+      "durationMinutes": 40,
       "days": ["mon", "tue", "wed", "thu", "fri"],
       "lights": ["<Hue light id>", "<Hue light id>"],
-      "endColorTemperatureK": 4000,
+      "endColorTemperatureK": 6500,
       "endBrightness": 100,
       "ifAlreadyOn": "skip"
     }
@@ -89,11 +97,11 @@ The settings page writes this for you. For reference:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `alarms[].startTime` | | 24-hour `HH:MM`, when the lights come on dark blue |
-| `alarms[].durationMinutes` | 30 | 1 to 180 |
+| `alarms[].startTime` | | 24-hour `HH:MM`, when the lights come on deep red |
+| `alarms[].durationMinutes` | 40 | 1 to 180 |
 | `alarms[].days` | | Any of `mon` … `sun`. With none, only the "… now" switch starts it |
 | `alarms[].lights` | | Hue light ids (CLIP v2), chosen on the settings page |
-| `alarms[].endColorTemperatureK` | 4000 | Final white, 2000 to 6500 K |
+| `alarms[].endColorTemperatureK` | 6500 | Final white, 2000 to 6500 K |
 | `alarms[].endBrightness` | 100 | Final brightness, % |
 | `alarms[].ifAlreadyOn` | `skip` | `skip` leaves a light that is already on alone; `takeover` fades it too |
 | `tickSeconds` | 10 | How often each light gets its next point, 2 to 60 |
@@ -102,18 +110,18 @@ The settings page writes this for you. For reference:
 
 ### Custom colour curve
 
-`keyframes` replaces the default dark blue, dark red, orange, yellow points. Each has a position (`at`, % of the duration, below 100), a CIE 1931 colour (`x`, `y`) and a `brightness` in %. The curve always ends at each alarm's final white and brightness. The default curve is:
+`keyframes` replaces the default deep red, salmon-orange and neutral white points. Each has a position (`at`, % of the duration, below 100), either a CIE 1931 colour (`x`, `y`) or a white (`kelvin`), and a `brightness` in %. The curve always ends at each alarm's final white and brightness; custom points are used as written, not scaled. Between two whites the bulbs fade in colour-temperature mode. The default curve is:
 
 ```json
 "keyframes": [
-  { "at": 0, "x": 0.1532, "y": 0.0475, "brightness": 1 },
-  { "at": 25, "x": 0.6915, "y": 0.3083, "brightness": 3 },
-  { "at": 50, "x": 0.564, "y": 0.39, "brightness": 12 },
-  { "at": 75, "x": 0.444, "y": 0.461, "brightness": 40 }
+  { "at": 0, "x": 0.616, "y": 0.371, "brightness": 1 },
+  { "at": 25, "x": 0.616, "y": 0.371, "brightness": 25 },
+  { "at": 50, "x": 0.531, "y": 0.337, "brightness": 51 },
+  { "at": 75, "kelvin": 4239, "brightness": 75 }
 ]
 ```
 
-Colours outside a bulb's gamut are moved to the nearest colour it can show.
+The colours are the thread's RGB values converted to xy the way Home Assistant does it for Hue bulbs. Colours outside a bulb's gamut are moved to the nearest colour it can show.
 
 ## Development
 

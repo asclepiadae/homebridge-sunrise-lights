@@ -1,7 +1,7 @@
 // @ts-check
 // Reads and checks the plugin's config block (config.schema.json describes it).
 
-import { buildKeyframes } from './curve.js';
+import { DEFAULT_END_KELVIN, buildKeyframes, whiteKeyframe } from './curve.js';
 import { WEEKDAYS, parseTime } from './schedule.js';
 
 export const PLUGIN_NAME = 'homebridge-sunrise-lights';
@@ -72,18 +72,21 @@ export function readSettings(config, log) {
   const customKeyframes = [];
   for (const k of Array.isArray(config.keyframes) ? config.keyframes : []) {
     const at = Number(k?.at);
+    const brightness = Number(k?.brightness);
+    const kelvin = k?.kelvin === undefined || k?.kelvin === null || k?.kelvin === '' ? NaN : Number(k.kelvin);
     const x = Number(k?.x);
     const y = Number(k?.y);
-    const brightness = Number(k?.brightness);
-    if ([at, x, y, brightness].some((n) => !Number.isFinite(n)) || at < 0 || at >= 100) {
+    const hasColour = Number.isFinite(kelvin) || (Number.isFinite(x) && Number.isFinite(y));
+    if (!Number.isFinite(at) || !Number.isFinite(brightness) || !hasColour || at < 0 || at >= 100) {
       log.warn(`Ignoring a custom keyframe that isn't complete or isn't before 100%: ${JSON.stringify(k)}`);
       continue;
     }
-    customKeyframes.push({
-      at: at / 100,
-      xy: { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) },
-      brightness: Math.min(100, Math.max(1, brightness)),
-    });
+    const bri = Math.min(100, Math.max(1, brightness));
+    customKeyframes.push(
+      Number.isFinite(kelvin)
+        ? whiteKeyframe(at / 100, Math.min(6500, Math.max(2000, kelvin)), bri)
+        : { at: at / 100, xy: { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) }, brightness: bri },
+    );
   }
 
   /** @type {Alarm[]} */
@@ -96,7 +99,7 @@ export function readSettings(config, log) {
       log.warn(`${name}: start time "${raw?.startTime}" isn't a 24-hour HH:MM time, so this alarm is off`);
       continue;
     }
-    const durationMinutes = clampNumber(raw?.durationMinutes ?? 30, 1, 180, 30);
+    const durationMinutes = clampNumber(raw?.durationMinutes ?? 40, 1, 180, 40);
     const days = new Set(
       (Array.isArray(raw?.days) ? raw.days : [])
         .map((/** @type {unknown} */ d) => String(d).toLowerCase().slice(0, 3))
@@ -110,7 +113,7 @@ export function readSettings(config, log) {
     let key = name.toLowerCase();
     for (let n = 2; usedKeys.has(key); n += 1) key = `${name.toLowerCase()} ${n}`;
     usedKeys.add(key);
-    const endKelvin = clampNumber(raw?.endColorTemperatureK ?? 4000, 2000, 6500, 4000);
+    const endKelvin = clampNumber(raw?.endColorTemperatureK ?? DEFAULT_END_KELVIN, 2000, 6500, DEFAULT_END_KELVIN);
     const endBrightness = clampNumber(raw?.endBrightness ?? 100, 1, 100, 100);
     alarms.push({
       key,

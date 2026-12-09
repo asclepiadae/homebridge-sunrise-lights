@@ -181,12 +181,12 @@
         el('div', { class: 'col-sm-6' }, field('Start time', el('input', {
           class: 'form-control', type: 'time', value: alarm.startTime ?? '06:30',
           onchange: (e) => { if (e.target.value) { alarm.startTime = e.target.value; save(); } },
-        }), 'The lights come on dark blue at 1% at this time.')),
-        el('div', { class: 'col-sm-6' }, field('Duration (minutes)', numberInput(alarm, 'durationMinutes', 30, 1, 180), 'They reach full brightness at the end.'))),
+        }), 'The lights come on deep red at 1% at this time.')),
+        el('div', { class: 'col-sm-6' }, field('Duration (minutes)', numberInput(alarm, 'durationMinutes', 40, 1, 180), 'They reach full brightness at the end.'))),
       field('Repeat on', dayBoxes),
       field('Lights', lightPicker(alarm)),
       el('div', { class: 'row' },
-        el('div', { class: 'col-sm-6' }, field('Final white (K)', numberInput(alarm, 'endColorTemperatureK', 4000, 2000, 6500, 100), '2700 is warm, 4000 neutral, 6500 cool.')),
+        el('div', { class: 'col-sm-6' }, field('Final white (K)', numberInput(alarm, 'endColorTemperatureK', 6500, 2000, 6500, 100), '2700 is warm, 4000 neutral, 6500 daylight.')),
         el('div', { class: 'col-sm-6' }, field('Final brightness (%)', numberInput(alarm, 'endBrightness', 100, 1, 100)))),
       field('If a light is already on at the start time', ifOn),
     ));
@@ -245,10 +245,10 @@
     config.alarms.push({
       name: config.alarms.length === 0 ? 'Bedroom sunrise' : `Sunrise ${config.alarms.length + 1}`,
       startTime: '06:30',
-      durationMinutes: 30,
+      durationMinutes: 40,
       days: ['mon', 'tue', 'wed', 'thu', 'fri'],
       lights: [],
-      endColorTemperatureK: 4000,
+      endColorTemperatureK: 6500,
       endBrightness: 100,
       ifAlreadyOn: 'skip',
     });

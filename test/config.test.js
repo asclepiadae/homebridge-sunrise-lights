@@ -22,10 +22,10 @@ test('reads alarms with defaults', () => {
   assert.equal(a.startTime, '06:30');
   assert.deepEqual([...a.schedule.days], ['mon', 'fri']);
   assert.deepEqual(a.lightIds, ['a', 'b']);
-  assert.equal(a.endKelvin, 4000);
+  assert.equal(a.endKelvin, 6500);
   assert.equal(a.endBrightness, 100);
   assert.equal(a.ifAlreadyOn, 'skip');
-  assert.equal(a.schedule.durationMs, 30 * 60_000);
+  assert.equal(a.schedule.durationMs, 40 * 60_000);
   assert.notEqual(a.key, b.key, 'two alarms with one name get different keys');
   assert.equal(b.name, 'Bedroom sunrise 2');
   assert.ok(warnings.some((w) => w.includes('25:00')));
@@ -34,9 +34,20 @@ test('reads alarms with defaults', () => {
 test('custom keyframes are checked and scaled', () => {
   const s = readSettings({
     alarms: [{ name: 'A', startTime: '06:00', days: ['mon'], lights: ['x'] }],
-    keyframes: [{ at: 0, x: 0.2, y: 0.1, brightness: 1 }, { at: 50, x: 0.6, y: 0.35, brightness: 20 }, { at: 100, x: 0, y: 0, brightness: 1 }, { at: 10 }],
+    keyframes: [
+      { at: 0, x: 0.2, y: 0.1, brightness: 1 },
+      { at: 50, x: 0.6, y: 0.35, brightness: 20 },
+      { at: 75, kelvin: 3000, brightness: 60 },
+      { at: 100, x: 0, y: 0, brightness: 1 },
+      { at: 10 },
+      { at: 20, x: 0.5, brightness: 5 },
+    ],
   }, log);
-  assert.deepEqual(s.alarms[0].keyframes.map((k) => k.at), [0, 0.5, 1]);
+  const k = s.alarms[0].keyframes;
+  assert.deepEqual(k.map((f) => f.at), [0, 0.5, 0.75, 1]);
+  assert.equal(k[1].mirek, undefined);
+  assert.equal(k[2].mirek, 333, 'a keyframe can be a white in kelvin');
+  assert.equal(k[3].mirek, 154);
 });
 
 test('HomeKit names are cleaned up', () => {

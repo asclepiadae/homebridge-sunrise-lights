@@ -2,7 +2,7 @@
 // One sunrise in progress: sends each light its next point on the curve every
 // tick, and lets go of a light as soon as someone changes it by hand.
 
-import { dist, finalTargetFor, kelvinToMirek, targetFor } from './curve.js';
+import { dist, finalTargetFor, targetFor } from './curve.js';
 import { lightBody } from './hue-client.js';
 
 /** @typedef {import('./curve.js').ColourKeyframe} ColourKeyframe */
@@ -68,7 +68,6 @@ export class SunriseRun {
     this.keyframes = options.keyframes;
     this.endKelvin = options.endKelvin;
     this.endBrightness = options.endBrightness;
-    this.endMirek = kelvinToMirek(options.endKelvin);
     this.resume = options.resume ?? false;
     this.now = options.now ?? (() => Date.now());
     this.onEnd = options.onEnd ?? (() => {});
@@ -146,7 +145,7 @@ export class SunriseRun {
         if (light.overridden || light.caps.kind === 'onoff') continue;
         if (!light.started && !this.resume) {
           // First command: on, at the curve's current point, straight away.
-          const target = targetFor(this.keyframes, light.caps, tNow, this.endMirek);
+          const target = targetFor(this.keyframes, light.caps, tNow);
           this.send(light, target, { on: true, durationMs: 0 });
           light.started = true;
           light.graceUntil = now + GRACE_MS;
@@ -154,12 +153,12 @@ export class SunriseRun {
         } else if (!light.started) {
           // Resuming after a restart: the light is already on and fading, so carry
           // on towards the next tick's point.
-          const target = targetFor(this.keyframes, light.caps, tNext, this.endMirek);
+          const target = targetFor(this.keyframes, light.caps, tNext);
           this.send(light, target, { on: true, durationMs: nextTick - now });
           light.started = true;
           light.graceUntil = now + GRACE_MS;
         } else {
-          const target = targetFor(this.keyframes, light.caps, tNext, this.endMirek);
+          const target = targetFor(this.keyframes, light.caps, tNext);
           this.send(light, target, { durationMs: nextTick - now });
         }
       }
@@ -249,9 +248,12 @@ export class SunriseRun {
       }
     }
 
+    // In white mode the bridge also reports the xy of that white, which is not a
+    // colour of ours; the colour temperature check below covers it.
     const xy = item.color?.xy;
-    if (xy && last.xy) {
+    if (xy && (last.xy !== undefined || item.color_temperature?.mirek_valid === false)) {
       const points = recent.map((t) => t.xy).filter((p) => p !== undefined);
+      if (points.length === 0) return 'set to a colour';
       let nearest = Infinity;
       for (let i = 0; i < points.length; i += 1) {
         const a = points[i];

@@ -2,36 +2,60 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  DEFAULT_KEYFRAMES, GAMUT_C, buildKeyframes, clipToGamut, finalTargetFor, kelvinToMirek, kelvinToXy, pointAt, targetFor,
+  DEFAULT_KEYFRAMES, GAMUT_C, buildKeyframes, clipToGamut, finalTargetFor, kelvinToMirek, kelvinToXy, pointAt, targetFor, whiteKeyframe,
 } from '../src/curve.js';
 
-const keyframes = buildKeyframes({ endKelvin: 4000, endBrightness: 100 });
+const keyframes = buildKeyframes({ endKelvin: 6500, endBrightness: 100 });
 const colour = { kind: 'colour', gamut: GAMUT_C, mirekMin: 153, mirekMax: 500 };
 
-test('the curve starts dark blue at 1% and passes the keyframes', () => {
+test('the curve starts deep red at 1% and passes the keyframes', () => {
   assert.equal(keyframes.length, 5);
   assert.deepEqual(pointAt(keyframes, 0), { xy: DEFAULT_KEYFRAMES[0].xy, brightness: 1 });
-  assert.equal(pointAt(keyframes, 0.25).brightness, 3);
-  assert.equal(pointAt(keyframes, 0.5).brightness, 12);
-  assert.equal(pointAt(keyframes, 0.75).brightness, 40);
+  assert.deepEqual(pointAt(keyframes, 0.25), { xy: { x: 0.616, y: 0.371 }, brightness: 25 });
+  assert.deepEqual(pointAt(keyframes, 0.5), { xy: { x: 0.531, y: 0.337 }, brightness: 51 });
+  assert.equal(pointAt(keyframes, 0.75).brightness, 75);
+  assert.equal(pointAt(keyframes, 0.75).mirek, 236);
   assert.equal(pointAt(keyframes, 1).brightness, 100);
+  assert.equal(pointAt(keyframes, 1).mirek, 154);
   const end = pointAt(keyframes, 1).xy;
-  assert.ok(Math.abs(end.x - 0.3805) < 0.001 && Math.abs(end.y - 0.3768) < 0.001, `4000 K xy, got ${JSON.stringify(end)}`);
+  assert.ok(Math.abs(end.x - 0.3135) < 0.001 && Math.abs(end.y - 0.3237) < 0.001, `6500 K xy, got ${JSON.stringify(end)}`);
 });
 
-test('between keyframes colour and brightness move linearly', () => {
-  const mid = pointAt(keyframes, 0.125);
-  assert.equal(mid.brightness, 2);
-  assert.ok(Math.abs(mid.xy.x - (0.1532 + 0.6915) / 2) < 1e-9);
+test('between keyframes colour and brightness move linearly; between whites, along the black-body curve', () => {
+  const ignition = pointAt(keyframes, 0.125);
+  assert.equal(ignition.brightness, 13);
+  assert.deepEqual(ignition.xy, { x: 0.616, y: 0.371 });
+  const dawn = pointAt(keyframes, 0.375);
+  assert.equal(dawn.brightness, 38);
+  assert.ok(Math.abs(dawn.xy.x - (0.616 + 0.531) / 2) < 1e-9);
+  assert.equal(dawn.mirek, undefined);
+  const peak = pointAt(keyframes, 0.875);
+  assert.equal(peak.mirek, (236 + 154) / 2);
+  assert.deepEqual(peak.xy, (({ x, y }) => ({ x: Math.round(x * 1e4) / 1e4, y: Math.round(y * 1e4) / 1e4 }))(kelvinToXy(1e6 / 195)));
 });
 
-test('brightness never falls and never jumps more than the curve allows', () => {
+test('brightness never falls and colour temperature never warms', () => {
   let last = 0;
+  let lastMirek = Infinity;
   for (let i = 0; i <= 1000; i += 1) {
-    const b = pointAt(keyframes, i / 1000).brightness;
-    assert.ok(b >= last, `brightness fell at ${i}`);
-    last = b;
+    const p = pointAt(keyframes, i / 1000);
+    assert.ok(p.brightness >= last, `brightness fell at ${i}`);
+    last = p.brightness;
+    if (p.mirek !== undefined) {
+      assert.ok(p.mirek <= lastMirek, `white warmed at ${i}`);
+      lastMirek = p.mirek;
+    }
   }
+});
+
+test('the default curve follows the final white and brightness', () => {
+  const dim = buildKeyframes({ endKelvin: 4000, endBrightness: 60 });
+  assert.deepEqual(dim.map((k) => k.brightness), [1, 15, 30.6, 45, 60]);
+  assert.equal(dim[3].mirek, 250, 'the neutral white is never cooler than the final white');
+  assert.deepEqual(dim[3].xy, dim[4].xy);
+  const full = buildKeyframes({ endKelvin: 5000, endBrightness: 100 });
+  assert.equal(full[3].mirek, 236, 'a cooler final white keeps the 4239 K step');
+  assert.equal(full[4].mirek, 200);
 });
 
 test('out-of-range t is clamped', () => {
@@ -56,21 +80,29 @@ test('colours outside the gamut are moved to its edge', () => {
   assert.ok(red.x <= 0.676);
 });
 
-test('colour lights get xy and brightness', () => {
-  assert.deepEqual(targetFor(keyframes, colour, 0, 250), { xy: { x: 0.1532, y: 0.0475 }, brightness: 1 });
+test('colour lights get xy and brightness, then white mode between the whites', () => {
+  assert.deepEqual(targetFor(keyframes, colour, 0), { xy: { x: 0.6131, y: 0.3672 }, brightness: 1 }, 'deep red, moved into gamut C');
+  assert.deepEqual(targetFor(keyframes, colour, 0.5), { xy: { x: 0.531, y: 0.337 }, brightness: 51 });
+  assert.ok(targetFor(keyframes, colour, 0.7).xy, 'still a colour on the way to the neutral white');
+  assert.deepEqual(targetFor(keyframes, colour, 0.75), { mirek: 236, brightness: 75 });
+  assert.deepEqual(targetFor(keyframes, colour, 5 / 6), { mirek: 209, brightness: 83.33 });
+  const xyOnly = targetFor(keyframes, { kind: 'colour' }, 0.9);
+  assert.ok(xyOnly.xy && xyOnly.mirek === undefined, 'a colour light without colour temperature stays on xy');
 });
 
-test('white ambiance lights hold their warmest white, then move to the final white', () => {
+test('white ambiance lights hold their warmest white through the colours, then follow the whites', () => {
   const ct = { kind: 'ct', mirekMin: 153, mirekMax: 454 };
-  assert.deepEqual(targetFor(keyframes, ct, 0.1, 250), { mirek: 454, brightness: pointAt(keyframes, 0.1).brightness });
-  assert.equal(targetFor(keyframes, ct, 0.5, 250).mirek, 454);
-  assert.equal(targetFor(keyframes, ct, 0.75, 250).mirek, 352);
-  assert.equal(targetFor(keyframes, ct, 1, 250).mirek, 250);
+  assert.deepEqual(targetFor(keyframes, ct, 0.1), { mirek: 454, brightness: 10.6 });
+  assert.equal(targetFor(keyframes, ct, 0.5).mirek, 454);
+  assert.equal(targetFor(keyframes, ct, 0.625).mirek, 345);
+  assert.equal(targetFor(keyframes, ct, 0.75).mirek, 236);
+  assert.equal(targetFor(keyframes, ct, 1).mirek, 154);
+  assert.equal(targetFor(keyframes, { kind: 'ct', mirekMin: 200, mirekMax: 400 }, 1).mirek, 200, 'clamped to the bulb');
 });
 
 test('white-only and on/off lights', () => {
-  assert.deepEqual(targetFor(keyframes, { kind: 'dim' }, 0.5, 250), { brightness: 12 });
-  assert.deepEqual(targetFor(keyframes, { kind: 'onoff' }, 0.5, 250), {});
+  assert.deepEqual(targetFor(keyframes, { kind: 'dim' }, 0.5), { brightness: 51 });
+  assert.deepEqual(targetFor(keyframes, { kind: 'onoff' }, 0.5), {});
 });
 
 test('the final command ends in white mode where the light has it', () => {
@@ -89,5 +121,16 @@ test('custom keyframes replace the default ones and the curve still ends in whit
   });
   assert.deepEqual(custom.map((k) => k.at), [0, 0.5, 1]);
   assert.equal(custom[0].brightness, 2);
+  assert.equal(custom[1].brightness, 10, 'custom keyframes are not scaled');
   assert.equal(custom.at(-1).brightness, 90);
+});
+
+test('custom white keyframes fade along the whites', () => {
+  const custom = buildKeyframes({
+    endKelvin: 6500,
+    endBrightness: 100,
+    keyframes: [{ at: 0, xy: { x: 0.6, y: 0.35 }, brightness: 1 }, whiteKeyframe(0.5, 2700, 50)],
+  });
+  assert.equal(custom[1].mirek, 370);
+  assert.equal(pointAt(custom, 0.75).mirek, (370 + 154) / 2);
 });
