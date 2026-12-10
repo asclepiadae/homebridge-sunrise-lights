@@ -49,7 +49,7 @@ The switches keep their state across restarts. Because "… now" is an ordinary 
 
 ## Install
 
-Requirements: Homebridge 1.8 or later (2.x works), Node.js 20, 22 or 24, and a Hue bridge (the square v2 bridge or the Bridge Pro) that Homebridge can reach on TCP port 443.
+Requirements: Homebridge 1.8 or later (2.x works), Node.js 20, 22, 24 or 26, and a Hue bridge (the square v2 bridge or the Bridge Pro) that Homebridge can reach on TCP port 443.
 
 Install from GitHub with npm, into the folder where Homebridge keeps its plugins. In the official Docker image that is `/homebridge`:
 
