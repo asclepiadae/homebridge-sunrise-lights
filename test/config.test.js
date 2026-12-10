@@ -22,10 +22,10 @@ test('reads alarms with defaults', () => {
   assert.equal(a.startTime, '06:30');
   assert.deepEqual([...a.schedule.days], ['mon', 'fri']);
   assert.deepEqual(a.lightIds, ['a', 'b']);
-  assert.equal(a.endKelvin, 6500);
+  assert.equal(a.endKelvin, 4500);
   assert.equal(a.endBrightness, 100);
   assert.equal(a.ifAlreadyOn, 'skip');
-  assert.equal(a.schedule.durationMs, 40 * 60_000);
+  assert.equal(a.schedule.durationMs, 30 * 60_000);
   assert.notEqual(a.key, b.key, 'two alarms with one name get different keys');
   assert.equal(b.name, 'Bedroom sunrise 2');
   assert.ok(warnings.some((w) => w.includes('25:00')));
@@ -47,7 +47,7 @@ test('custom keyframes are checked and scaled', () => {
   assert.deepEqual(k.map((f) => f.at), [0, 0.5, 0.75, 1]);
   assert.equal(k[1].mirek, undefined);
   assert.equal(k[2].mirek, 333, 'a keyframe can be a white in kelvin');
-  assert.equal(k[3].mirek, 154);
+  assert.equal(k[3].mirek, 222, 'the default final white is 4500 K');
 });
 
 test('HomeKit names are cleaned up', () => {

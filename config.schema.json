@@ -60,7 +60,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 180,
-              "default": 40
+              "default": 30
             },
             "days": {
               "title": "Repeat on",
@@ -83,7 +83,7 @@
               "type": "integer",
               "minimum": 2000,
               "maximum": 6500,
-              "default": 6500
+              "default": 4500
             },
             "endBrightness": {
               "title": "Final brightness (%)",

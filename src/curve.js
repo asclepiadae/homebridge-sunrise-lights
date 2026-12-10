@@ -34,8 +34,9 @@
  *   gently without cutting melatonin short.
  * - Dawn: warm salmon-orange (RGB 160, 85, 68) at 51%.
  * - Rise: neutral white (4239 K) at 75%.
- * - Peak: the final white, blue-enriched 6500 K by default, at 100%, which the
- *   ipRGC receptors (peak about 480 nm) answer with the cortisol awakening response.
+ * - Peak: the final white at 100%. The thread ends at blue-enriched 6500 K, which
+ *   the ipRGC receptors (peak about 480 nm) answer with the cortisol awakening
+ *   response; this plugin's default is a slightly warmer 4500 K.
  * Brightness rises in steady steps alongside colour temperature, so the dawn looks
  * even rather than sudden. The RGB colours are converted to CIE xy the way Home
  * Assistant does it for Hue bulbs (sRGB, then Philips wide-gamut D65).
@@ -49,7 +50,7 @@ export const DEFAULT_KEYFRAMES = Object.freeze([
 ]);
 
 /** The default final white (K). */
-export const DEFAULT_END_KELVIN = 6500;
+export const DEFAULT_END_KELVIN = 4500;
 
 /** Hue's gamut C, used when a colour light doesn't report its own gamut. */
 export const GAMUT_C = Object.freeze({

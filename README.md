@@ -1,24 +1,24 @@
 # Sunrise Lights for Homebridge
 
-A wake-up light for Philips Hue bulbs. At the time you choose, the lights come on deep red at 1%, then rise through salmon-orange and neutral white to daylight at full brightness over the duration you choose. Each alarm repeats on the weekdays you pick, and HomeKit gets switches to arm it, skip the next one, or start a sunrise now.
+A wake-up light for Philips Hue bulbs. At the time you choose, the lights come on deep red at 1%, then rise through salmon-orange and neutral white to a cool white at full brightness over the duration you choose. Each alarm repeats on the weekdays you pick, and HomeKit gets switches to arm it, skip the next one, or start a sunrise now.
 
 The plugin talks to the Hue bridge directly over its local API (CLIP v2), so bulbs that are paired to HomeKit through the Hue bridge stay exactly as they are. Nothing goes through the cloud.
 
 ## How it works
 
-| Phase | Time (40 min example) | Colour | Brightness |
+| Phase | Time (30 min example) | Colour | Brightness |
 | --- | --- | --- | --- |
-| Ignition | 0 to 25% (06:00 to 06:10) | Deep red-brown (RGB 68, 28, 0) | 1% to 25% |
-| Dawn | 25 to 50% (06:10 to 06:20) | Salmon-orange (RGB 160, 85, 68) | to 51% |
-| Rise | 50 to 75% (06:20 to 06:30) | Neutral white, 4239 K | to 75% |
-| Peak | 75 to 100% (06:30 to 06:40) | Daylight, 6500 K by default | to 100% by default |
+| Ignition | 0 to 25% (06:30 to 06:37:30) | Deep red-brown (RGB 68, 28, 0) | 1% to 25% |
+| Dawn | 25 to 50% (06:37:30 to 06:45) | Salmon-orange (RGB 160, 85, 68) | to 51% |
+| Rise | 50 to 75% (06:45 to 06:52:30) | Neutral white, 4239 K | to 75% |
+| Peak | 75 to 100% (06:52:30 to 07:00) | Cool white, 4500 K by default | to 100% by default |
 
 The curve follows the sunrise automation shared on the Home Assistant forum, [I made an artificial sunrise that uses science to help wake me up in the morning](https://community.home-assistant.io/t/i-made-an-artificial-sunrise-that-uses-science-to-help-wake-me-up-in-the-morning/985287):
 
 - **Red first.** Long-wavelength red and amber light (over 600 nm) barely registers with melanopsin, the receptor in the eye that tracks time of day, so the first phases wake you gently without cutting melatonin short and leaving you groggy.
-- **Daylight last.** The curve ends at blue-enriched 6500 K, which the same receptors (most sensitive around 480 nm) respond to most, to suppress melatonin and set off the cortisol awakening response.
+- **Cool white last.** The thread ends at blue-enriched 6500 K, which the same receptors (most sensitive around 480 nm) respond to most, to suppress melatonin and set off the cortisol awakening response. The plugin's default final white is a slightly warmer 4500 K; set it to 6500 K for the thread's ending.
 - **Even steps.** Brightness rises in steady steps alongside colour temperature, so the dawn looks even rather than a sudden glare.
-- **Timing.** The thread starts the lights an hour before the alarm with a 40-minute ramp, so they sit at full daylight for the last 20 minutes. To do the same, set the start time an hour before you get up and the duration to 40 minutes.
+- **Timing.** The thread starts the lights an hour before the alarm with a 40-minute ramp, so they sit at full brightness for the last 20 minutes. To do the same, set the start time an hour before you get up and the duration to 40 minutes.
 
 How the plugin follows it:
 
@@ -82,11 +82,11 @@ The settings page writes this for you. For reference:
   "alarms": [
     {
       "name": "Bedroom sunrise",
-      "startTime": "06:00",
-      "durationMinutes": 40,
+      "startTime": "06:30",
+      "durationMinutes": 30,
       "days": ["mon", "tue", "wed", "thu", "fri"],
       "lights": ["<Hue light id>", "<Hue light id>"],
-      "endColorTemperatureK": 6500,
+      "endColorTemperatureK": 4500,
       "endBrightness": 100,
       "ifAlreadyOn": "skip"
     }
@@ -98,10 +98,10 @@ The settings page writes this for you. For reference:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `alarms[].startTime` | | 24-hour `HH:MM`, when the lights come on deep red |
-| `alarms[].durationMinutes` | 40 | 1 to 180 |
+| `alarms[].durationMinutes` | 30 | 1 to 180 |
 | `alarms[].days` | | Any of `mon` … `sun`. With none, only the "… now" switch starts it |
 | `alarms[].lights` | | Hue light ids (CLIP v2), chosen on the settings page |
-| `alarms[].endColorTemperatureK` | 6500 | Final white, 2000 to 6500 K |
+| `alarms[].endColorTemperatureK` | 4500 | Final white, 2000 to 6500 K |
 | `alarms[].endBrightness` | 100 | Final brightness, % |
 | `alarms[].ifAlreadyOn` | `skip` | `skip` leaves a light that is already on alone; `takeover` fades it too |
 | `tickSeconds` | 10 | How often each light gets its next point, 2 to 60 |

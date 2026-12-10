@@ -99,7 +99,7 @@ export function readSettings(config, log) {
       log.warn(`${name}: start time "${raw?.startTime}" isn't a 24-hour HH:MM time, so this alarm is off`);
       continue;
     }
-    const durationMinutes = clampNumber(raw?.durationMinutes ?? 40, 1, 180, 40);
+    const durationMinutes = clampNumber(raw?.durationMinutes ?? 30, 1, 180, 30);
     const days = new Set(
       (Array.isArray(raw?.days) ? raw.days : [])
         .map((/** @type {unknown} */ d) => String(d).toLowerCase().slice(0, 3))

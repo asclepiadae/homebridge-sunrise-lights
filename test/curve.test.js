@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  DEFAULT_KEYFRAMES, GAMUT_C, buildKeyframes, clipToGamut, finalTargetFor, kelvinToMirek, kelvinToXy, pointAt, targetFor, whiteKeyframe,
+  DEFAULT_END_KELVIN, DEFAULT_KEYFRAMES, GAMUT_C, buildKeyframes, clipToGamut, finalTargetFor, kelvinToMirek, kelvinToXy, pointAt, targetFor, whiteKeyframe,
 } from '../src/curve.js';
 
 const keyframes = buildKeyframes({ endKelvin: 6500, endBrightness: 100 });
@@ -53,9 +53,9 @@ test('the default curve follows the final white and brightness', () => {
   assert.deepEqual(dim.map((k) => k.brightness), [1, 15, 30.6, 45, 60]);
   assert.equal(dim[3].mirek, 250, 'the neutral white is never cooler than the final white');
   assert.deepEqual(dim[3].xy, dim[4].xy);
-  const full = buildKeyframes({ endKelvin: 5000, endBrightness: 100 });
+  const full = buildKeyframes({ endKelvin: DEFAULT_END_KELVIN, endBrightness: 100 });
   assert.equal(full[3].mirek, 236, 'a cooler final white keeps the 4239 K step');
-  assert.equal(full[4].mirek, 200);
+  assert.equal(full[4].mirek, 222, 'the default final white is 4500 K');
 });
 
 test('out-of-range t is clamped', () => {
