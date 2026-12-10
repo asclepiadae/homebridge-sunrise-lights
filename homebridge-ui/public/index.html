@@ -1,0 +1,262 @@
+<style>
+  .sunrise-days label { margin-right: 0.9rem; }
+  .sunrise-room { font-weight: 600; margin-top: 0.5rem; }
+  .sunrise-lights { max-height: 18rem; overflow-y: auto; }
+</style>
+
+<div id="sunrise-app">
+  <div class="card mb-3">
+    <div class="card-body">
+      <h5 class="card-title">Hue bridge</h5>
+      <label class="form-label" for="sunrise-host">Address</label>
+      <div class="input-group">
+        <input id="sunrise-host" class="form-control" placeholder="hue.iot" autocomplete="off" />
+        <button id="sunrise-pair" class="btn btn-primary" type="button">Pair with Hue bridge</button>
+      </div>
+      <div id="sunrise-pair-status" class="form-text"></div>
+    </div>
+  </div>
+
+  <div id="sunrise-alarms"></div>
+  <button id="sunrise-add" class="btn btn-secondary mb-3" type="button">Add an alarm</button>
+
+  <details class="mb-3">
+    <summary>Advanced</summary>
+    <div class="mt-2">
+      <label class="form-label" for="sunrise-tick">Update interval (seconds)</label>
+      <input id="sunrise-tick" class="form-control" type="number" min="2" max="60" step="1" />
+      <div class="form-text">How often each light gets its next point on the curve. 10 is smooth and light on the bridge.</div>
+      <div class="form-check mt-2">
+        <input id="sunrise-dry" class="form-check-input" type="checkbox" />
+        <label class="form-check-label" for="sunrise-dry">Dry run: log the light commands instead of sending them</label>
+      </div>
+      <div class="form-text mt-2">A custom colour curve (<code>keyframes</code>) can be set in the JSON config; see the README.</div>
+    </div>
+  </details>
+</div>
+
+<script>
+(async () => {
+  const PLATFORM = 'SunriseLights';
+  const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+
+  const blocks = await homebridge.getPluginConfig();
+  const config = blocks[0] ?? { platform: PLATFORM, name: 'Sunrise Lights' };
+  config.platform = PLATFORM;
+  config.name = config.name || 'Sunrise Lights';
+  config.bridge = config.bridge ?? {};
+  config.alarms = Array.isArray(config.alarms) ? config.alarms : [];
+
+  /** @type {Array<{id: string, name: string, room: string, kind: string}> | null} */
+  let lights = null;
+  let lightsError = '';
+
+  const $ = (id) => document.getElementById(id);
+  const save = () => homebridge.updatePluginConfig([config]);
+
+  /** Builds an element; text is always set as text, never as HTML. */
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else if (v === true) node.setAttribute(k, '');
+      else node.setAttribute(k, String(v));
+    }
+    for (const child of children.flat()) if (child) node.append(child);
+    return node;
+  }
+
+  function lightIdsOf(alarm) {
+    return (Array.isArray(alarm.lights) ? alarm.lights : []).map((l) => (typeof l === 'string' ? l : l?.id)).filter(Boolean);
+  }
+
+  function renderPairStatus() {
+    const status = $('sunrise-pair-status');
+    if (config.bridge.applicationKey && config.bridge.certificateSha256) {
+      const count = lights ? `, ${lights.length} light${lights.length === 1 ? '' : 's'} found` : '';
+      status.textContent = `Paired${config.bridge.bridgeName ? ` with ${config.bridge.bridgeName}` : ''}${count}.`;
+      status.className = 'form-text text-success';
+      if (lightsError) {
+        status.textContent += ` ${lightsError}`;
+        status.className = 'form-text text-warning';
+      }
+    } else {
+      status.textContent = 'Press the round link button on the bridge, then press Pair within 30 seconds.';
+      status.className = 'form-text text-muted';
+    }
+  }
+
+  function lightPicker(alarm) {
+    const chosen = new Set(lightIdsOf(alarm));
+    const box = el('div', { class: 'sunrise-lights border rounded p-2' });
+    if (!lights) {
+      box.append(el('div', { class: 'text-muted', text: lightsError || 'Pair with the Hue bridge to choose lights.' }));
+      return box;
+    }
+    const toggle = (id, on) => {
+      const ids = new Set(lightIdsOf(alarm));
+      if (on) ids.add(id); else ids.delete(id);
+      alarm.lights = [...ids];
+      save();
+    };
+    let room = null;
+    for (const light of lights) {
+      if (light.room !== room) {
+        room = light.room;
+        box.append(el('div', { class: 'sunrise-room', text: room }));
+      }
+      const id = `sunrise-l-${Math.random().toString(36).slice(2)}`;
+      const kind = { colour: '', ct: ' (white ambiance)', dim: ' (white)', onoff: ' (on/off only)' }[light.kind] ?? '';
+      box.append(el('div', { class: 'form-check' },
+        el('input', { class: 'form-check-input', type: 'checkbox', id, checked: chosen.has(light.id), onchange: (e) => toggle(light.id, e.target.checked) }),
+        el('label', { class: 'form-check-label', for: id, text: light.name + kind }),
+      ));
+    }
+    const known = new Set(lights.map((l) => l.id));
+    for (const id of chosen) {
+      if (known.has(id)) continue;
+      const cid = `sunrise-l-${Math.random().toString(36).slice(2)}`;
+      box.append(el('div', { class: 'form-check text-warning' },
+        el('input', { class: 'form-check-input', type: 'checkbox', id: cid, checked: true, onchange: (e) => toggle(id, e.target.checked) }),
+        el('label', { class: 'form-check-label', for: cid, text: `A light that is no longer on the bridge (${id})` }),
+      ));
+    }
+    return box;
+  }
+
+  function field(label, input, help) {
+    return el('div', { class: 'mb-3' }, el('label', { class: 'form-label', text: label }), input, help ? el('div', { class: 'form-text', text: help }) : null);
+  }
+
+  function numberInput(alarm, key, fallback, min, max, step = 1) {
+    return el('input', {
+      class: 'form-control', type: 'number', min, max, step, value: alarm[key] ?? fallback,
+      onchange: (e) => {
+        const n = Number(e.target.value);
+        if (Number.isFinite(n)) { alarm[key] = Math.min(max, Math.max(min, n)); save(); }
+      },
+    });
+  }
+
+  function alarmCard(alarm, index) {
+    const days = new Set(Array.isArray(alarm.days) ? alarm.days : []);
+    const dayBoxes = el('div', { class: 'sunrise-days' }, DAYS.map(([key, label]) => {
+      const id = `sunrise-d-${index}-${key}`;
+      return el('span', { class: 'form-check form-check-inline' },
+        el('input', {
+          class: 'form-check-input', type: 'checkbox', id, checked: days.has(key),
+          onchange: (e) => {
+            const set = new Set(Array.isArray(alarm.days) ? alarm.days : []);
+            if (e.target.checked) set.add(key); else set.delete(key);
+            alarm.days = DAYS.map(([k]) => k).filter((k) => set.has(k));
+            save();
+          },
+        }),
+        el('label', { class: 'form-check-label', for: id, text: label }),
+      );
+    }));
+
+    const ifOn = el('select', {
+      class: 'form-select',
+      onchange: (e) => { alarm.ifAlreadyOn = e.target.value; save(); },
+    },
+    el('option', { value: 'skip', text: 'Leave it alone', selected: (alarm.ifAlreadyOn ?? 'skip') === 'skip' }),
+    el('option', { value: 'takeover', text: 'Take it over', selected: alarm.ifAlreadyOn === 'takeover' }));
+
+    return el('div', { class: 'card mb-3' }, el('div', { class: 'card-body' },
+      el('div', { class: 'd-flex justify-content-between align-items-center mb-2' },
+        el('h5', { class: 'card-title mb-0', text: alarm.name || `Alarm ${index + 1}` }),
+        el('button', {
+          class: 'btn btn-outline-danger btn-sm', type: 'button', text: 'Remove',
+          onclick: () => { config.alarms.splice(index, 1); save(); render(); },
+        })),
+      field('Name', el('input', {
+        class: 'form-control', value: alarm.name ?? '', placeholder: 'Bedroom sunrise',
+        onchange: (e) => { alarm.name = e.target.value.trim(); save(); render(); },
+      }), 'HomeKit shows three switches: this name, "Skip next …" and "… now".'),
+      el('div', { class: 'row' },
+        el('div', { class: 'col-sm-6' }, field('Start time', el('input', {
+          class: 'form-control', type: 'time', value: alarm.startTime ?? '06:30',
+          onchange: (e) => { if (e.target.value) { alarm.startTime = e.target.value; save(); } },
+        }), 'The lights come on deep red at 1% at this time.')),
+        el('div', { class: 'col-sm-6' }, field('Duration (minutes)', numberInput(alarm, 'durationMinutes', 30, 1, 180), 'They reach full brightness at the end.'))),
+      field('Repeat on', dayBoxes),
+      field('Lights', lightPicker(alarm)),
+      el('div', { class: 'row' },
+        el('div', { class: 'col-sm-6' }, field('Final white (K)', numberInput(alarm, 'endColorTemperatureK', 4500, 2000, 6500, 100), '2700 is warm, 4000 neutral, 6500 daylight.')),
+        el('div', { class: 'col-sm-6' }, field('Final brightness (%)', numberInput(alarm, 'endBrightness', 100, 1, 100)))),
+      field('If a light is already on at the start time', ifOn),
+    ));
+  }
+
+  function render() {
+    const list = $('sunrise-alarms');
+    list.replaceChildren(...config.alarms.map((a, i) => alarmCard(a, i)));
+    renderPairStatus();
+  }
+
+  async function loadLights() {
+    const { host, applicationKey, certificateSha256 } = config.bridge;
+    if (!host || !applicationKey || !certificateSha256) return;
+    try {
+      lights = await homebridge.request('/lights', { host, applicationKey, certificateSha256 });
+      lightsError = '';
+    } catch (e) {
+      lights = null;
+      lightsError = e.message || String(e);
+    }
+    render();
+  }
+
+  $('sunrise-host').value = config.bridge.host ?? '';
+  $('sunrise-host').addEventListener('change', (e) => {
+    config.bridge.host = e.target.value.trim();
+    save();
+  });
+  $('sunrise-tick').value = config.tickSeconds ?? 10;
+  $('sunrise-tick').addEventListener('change', (e) => {
+    const n = Number(e.target.value);
+    if (Number.isFinite(n)) { config.tickSeconds = Math.min(60, Math.max(2, Math.round(n))); save(); }
+  });
+  $('sunrise-dry').checked = config.dryRun === true;
+  $('sunrise-dry').addEventListener('change', (e) => { config.dryRun = e.target.checked; save(); });
+
+  $('sunrise-pair').addEventListener('click', async () => {
+    const host = $('sunrise-host').value.trim();
+    config.bridge.host = host;
+    homebridge.showSpinner();
+    try {
+      const paired = await homebridge.request('/pair', { host });
+      config.bridge = { host, applicationKey: paired.applicationKey, certificateSha256: paired.certificateSha256, bridgeName: paired.bridgeName };
+      await save();
+      homebridge.toast.success(`Paired with ${paired.bridgeName || host}. Choose lights, then press Save.`, 'Hue bridge');
+      await loadLights();
+    } catch (e) {
+      homebridge.toast.error(e.message || String(e), 'Hue bridge');
+    } finally {
+      homebridge.hideSpinner();
+    }
+  });
+
+  $('sunrise-add').addEventListener('click', () => {
+    config.alarms.push({
+      name: config.alarms.length === 0 ? 'Bedroom sunrise' : `Sunrise ${config.alarms.length + 1}`,
+      startTime: '06:30',
+      durationMinutes: 30,
+      days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      lights: [],
+      endColorTemperatureK: 4500,
+      endBrightness: 100,
+      ifAlreadyOn: 'skip',
+    });
+    save();
+    render();
+  });
+
+  render();
+  await loadLights();
+})();
+</script>
