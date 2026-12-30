@@ -37,7 +37,7 @@
   },
   "homepage": "https://github.com/asclepiadae/homebridge-sunrise-lights#readme",
   "engines": {
-    "node": "^20.18.0 || ^22.10.0 || ^24.0.0",
+    "node": "^20.18.0 || ^22.10.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^1.8.0 || ^2.0.0"
   },
   "dependencies": {
